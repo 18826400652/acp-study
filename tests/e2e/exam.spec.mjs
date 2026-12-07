@@ -155,7 +155,7 @@ test('an old unsubmitted draft is preserved instead of timing out on upgrade', a
   await page.addInitScript(() => {
     if (localStorage.getItem('acp-progress-v1')) return;
     localStorage.setItem('acp-progress-v1', JSON.stringify({
-      schemaVersion: 1, answers: {}, wrong: {}, cards: {}, exams: [], examDate: null,
+      schemaVersion: 1, mockBankVersion: 2, answers: {}, wrong: {}, cards: {}, exams: [], examDate: null,
       examDraft: { startedAt: Date.now() - 3 * 60 * 60 * 1000, questionIds: ['rag-m001'], responses: { 'rag-m001': [0] } },
     }));
   });

@@ -23,26 +23,27 @@ test('every domain has enough mock questions for two full papers', () => {
   });
 });
 
-test('V4 batch four supplies six paper quotas and retains the previous 375 ids', () => {
+test('mock v2 bank supplies exact two paper quotas (150 unique questions) with complementary draws', () => {
   const domains = read('data/domains.json');
   const weights = domains.map((d) => d.weight);
   const counts = { single: allocate(weights, 50), multi: allocate(weights, 25) };
-  const legacySizes = { 'app-dev': 65, prompt: 55, rag: 75, finetune: 60, 'agent-mm': 60, production: 60 };
   const pool = domains.flatMap((d, i) => {
     const bank = read(`data/mock/${d.id}.json`);
     for (const type of ['single', 'multi']) {
-      assert.equal(bank.filter((q) => q.type === type).length, counts[type][i] * 6, `${d.id} ${type}`);
+      assert.equal(bank.filter((q) => q.type === type).length, counts[type][i] * 2, `${d.id} ${type}`);
     }
     const ids = new Set(bank.map((q) => q.id));
-    for (let n = 1; n <= legacySizes[d.id]; n += 1) assert.ok(ids.has(`${d.id}-m${String(n).padStart(3, '0')}`));
+    for (let n = 1; n <= bank.length; n += 1) assert.ok(ids.has(`${d.id}-m${String(n).padStart(3, '0')}`));
     return bank;
   });
-  assert.equal(pool.length, 450);
+  assert.equal(pool.length, 150);
+  const stems = new Set(pool.map((q) => q.stem.replace(/\s+/g, '')));
+  assert.equal(stems.size, 150);
   const first = buildExam(domains, pool, seededRng(231));
   const second = buildExam(domains, pool, seededRng(232), { excludeIds: first.questionIds });
   assert.equal(first.questionIds.length, 75);
   assert.equal(second.questionIds.length, 75);
   assert.equal(second.reusedCount, 0);
   assert.deepEqual(second.questionIds.filter((id) => first.questionIds.includes(id)), []);
-  assert.ok(first.questionIds.some((id) => Number(id.slice(-3)) > legacySizes[id.replace(/-m\d{3}$/, '')]));
+  assert.equal(new Set([...first.questionIds, ...second.questionIds]).size, 150);
 });

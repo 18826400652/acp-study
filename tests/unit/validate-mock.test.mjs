@@ -4,8 +4,8 @@ import { validateMockData } from '../../scripts/validate-lib.mjs';
 
 const DOMAINS = [{ id: 'rag', name: '检索增强', short: 'RAG', weight: 100, chapters: ['2_5_x'], target: { single: 5, multi: 3 } }];
 const EXPLAIN = '正确项因为符合场景约束；其余选项分别错在扩大范围、增加成本或改变数据范围。';
-const RAG_SINGLES = 60;
-const RAG_MULTIS = 30;
+const RAG_SINGLES = 20;
+const RAG_MULTIS = 10;
 const single = (n, over = {}) => ({
   id: `rag-m${String(n).padStart(3, '0')}`, domain: 'rag', type: 'single',
   stem: `场景 ${n}：以下哪种做法最合理？`, options: ['做甲', '做乙', '做丙', '做丁'],

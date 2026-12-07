@@ -7,7 +7,7 @@ const answerSeq = (p, id, results) => results.reduce((acc, ok, i) => P.recordAns
 
 test('emptyProgress has the v1 shape', () => {
   assert.deepEqual(P.emptyProgress(), {
-    schemaVersion: 1, answers: {}, wrong: {}, cards: {}, cardPos: {}, practicePos: {}, exams: [], examDraft: null, examDate: null,
+    schemaVersion: 1, mockBankVersion: P.MOCK_BANK_VERSION, answers: {}, wrong: {}, cards: {}, cardPos: {}, practicePos: {}, exams: [], examDraft: null, examDate: null,
   });
 });
 
@@ -271,4 +271,50 @@ test('setPracticePos remembers the next question per domain and null clears it',
 test('validateImport keeps a saved practice position', () => {
   const p = P.setPracticePos(P.emptyProgress(), 'rag', 'rag-004');
   assert.deepEqual(P.validateImport(JSON.parse(JSON.stringify(p))).value, p);
+});
+
+test('validateImport migrates legacy mock progress while keeping practice and card progress', () => {
+  const legacy = {
+    schemaVersion: 1,
+    answers: {
+      'rag-001': [{ t: 1, correct: true }],
+      'rag-m001': [{ t: 2, correct: false }],
+      'app-dev-m026': [{ t: 3, correct: true }],
+    },
+    wrong: { 'rag-002': 0, 'rag-m001': 1 },
+    cards: { 'rag-c01': 'known' },
+    cardPos: { rag: 'rag-c01' },
+    practicePos: { rag: 'rag-003' },
+    exams: [
+      { id: '1', startedAt: 1, finishedAt: 2, score: 1, max: 1, passed: true, byDomain: {}, questionIds: ['rag-001'], responses: {} },
+      { id: '2', startedAt: 3, finishedAt: 4, score: 0, max: 1, passed: false, byDomain: {}, questionIds: ['rag-m001'], responses: {} },
+    ],
+    examDraft: { startedAt: 5, elapsedMs: 1000, runningSince: 5, questionIds: ['rag-m001'], responses: {} },
+    examDate: '2026-12-30',
+  };
+  const res = P.validateImport(legacy);
+  assert.equal(res.ok, true);
+  assert.equal(res.value.mockBankVersion, P.MOCK_BANK_VERSION);
+  assert.deepEqual(res.value.answers, { 'rag-001': [{ t: 1, correct: true }] });
+  assert.deepEqual(res.value.wrong, { 'rag-002': 0 });
+  assert.deepEqual(res.value.cards, { 'rag-c01': 'known' });
+  assert.deepEqual(res.value.cardPos, { rag: 'rag-c01' });
+  assert.deepEqual(res.value.practicePos, { rag: 'rag-003' });
+  assert.deepEqual(res.value.exams.map((e) => e.id), ['1']);
+  assert.equal(res.value.examDraft, null);
+  assert.equal(res.value.examDate, '2026-12-30');
+});
+
+test('validateImport preserves mock progress once already on current mockBankVersion and rejects invalid version', () => {
+  let p = P.recordAnswer(P.emptyProgress(), 'rag-m001', false, 1);
+  p = P.startExam(p, ['rag-m001'], 10);
+  const res = P.validateImport(JSON.parse(JSON.stringify(p)));
+  assert.equal(res.ok, true);
+  assert.deepEqual(res.value.wrong, { 'rag-m001': 0 });
+  assert.deepEqual(res.value.examDraft.questionIds, ['rag-m001']);
+  for (const badVer of [0, -1, 1.5, '2', null]) {
+    const r = P.validateImport({ ...P.emptyProgress(), mockBankVersion: badVer });
+    assert.equal(r.ok, false);
+    assert.match(r.error, /mockBankVersion/);
+  }
 });

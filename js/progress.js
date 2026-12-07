@@ -2,16 +2,29 @@ import { isCorrect, scoreExam } from './scoring.js';
 import { examElapsedMs } from './exam.js';
 
 export const SCHEMA_VERSION = 1;
+export const MOCK_BANK_VERSION = 2;
 export const MAX_ATTEMPTS = 10;
 export const MAX_EXAMS = 20;
 export const WRONG_CLEAR_STREAK = 2;
 export const WEAK_THRESHOLD = 0.8;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const MOCK_ID_RE = /-m\d{3}$/;
 const CARD_STATES = ['known', 'review'];
 
 export function emptyProgress() {
-  return { schemaVersion: SCHEMA_VERSION, answers: {}, wrong: {}, cards: {}, cardPos: {}, practicePos: {}, exams: [], examDraft: null, examDate: null };
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    mockBankVersion: MOCK_BANK_VERSION,
+    answers: {},
+    wrong: {},
+    cards: {},
+    cardPos: {},
+    practicePos: {},
+    exams: [],
+    examDraft: null,
+    examDate: null,
+  };
 }
 
 // ---------- 作答与错题本 ----------
@@ -204,8 +217,21 @@ function findProblem(raw) {
   if (raw.examDate != null && !(typeof raw.examDate === 'string' && DATE_RE.test(raw.examDate))) {
     return '考试日期（examDate）格式错误';
   }
+  if (raw.mockBankVersion !== undefined && (!Number.isInteger(raw.mockBankVersion) || raw.mockBankVersion < 1)) {
+    return '模拟题库版本（mockBankVersion）格式错误';
+  }
   return null;
 }
+
+function stripMockKeys(obj) {
+  const out = {};
+  Object.keys(obj).forEach((k) => {
+    if (!MOCK_ID_RE.test(k)) out[k] = obj[k];
+  });
+  return out;
+}
+
+const hasMockId = (ids) => Array.isArray(ids) && ids.some((id) => MOCK_ID_RE.test(id));
 
 export function validateImport(raw) {
   if (!isObject(raw)) return { ok: false, error: '文件内容不是进度数据' };
@@ -213,19 +239,25 @@ export function validateImport(raw) {
   if (raw.schemaVersion !== SCHEMA_VERSION) return { ok: false, error: `不支持的进度版本：${raw.schemaVersion}` };
   const problem = findProblem(raw);
   if (problem) return { ok: false, error: problem };
+  const migrateMock = (raw.mockBankVersion || 1) < MOCK_BANK_VERSION;
+  const answers = migrateMock ? stripMockKeys(raw.answers) : raw.answers;
+  const wrong = migrateMock ? stripMockKeys(raw.wrong) : raw.wrong;
+  const exams = (migrateMock ? raw.exams.filter((e) => !hasMockId(e.questionIds)) : raw.exams).slice(-MAX_EXAMS);
+  const rawDraft = migrateMock && raw.examDraft && hasMockId(raw.examDraft.questionIds) ? null : raw.examDraft;
   return {
     ok: true,
     value: {
       schemaVersion: SCHEMA_VERSION,
-      answers: raw.answers,
-      wrong: raw.wrong,
+      mockBankVersion: Math.max(raw.mockBankVersion || 1, MOCK_BANK_VERSION),
+      answers,
+      wrong,
       cards: raw.cards,
       cardPos: raw.cardPos || {},
       practicePos: raw.practicePos || {},
-      exams: raw.exams.slice(-MAX_EXAMS),
+      exams,
       // Restored checkpoints stay paused: time while the app was closed is not exam time.
       // Legacy drafts have no usable active-time checkpoint; retain answers with a fresh timer.
-      examDraft: raw.examDraft ? { ...raw.examDraft, elapsedMs: raw.examDraft.elapsedMs || 0, runningSince: null } : null,
+      examDraft: rawDraft ? { ...rawDraft, elapsedMs: rawDraft.elapsedMs || 0, runningSince: null } : null,
       examDate: raw.examDate || null,
     },
   };

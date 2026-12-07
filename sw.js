@@ -1,4 +1,4 @@
-const CACHE_VERSION = 'acp-v22';
+const CACHE_VERSION = 'acp-v23';
 const SHELL = [
   './',
   'index.html',
